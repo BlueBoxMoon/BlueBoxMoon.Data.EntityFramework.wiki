@@ -232,3 +232,245 @@ Based on my thoughts above, the table below shows each of the method call types 
 | Injection Instantiation Call | 0.108ms | 0.431ms | 4.31ms | 43.1ms |
 | Injection Scoped Instantiation Call | 0.155ms | 0.619ms | 6.19ms | 61.9ms |
 | Injection Transient Instantiation Call | 0.140ms | 0.559ms | 5.59ms | 55.9ms |
+
+## Test Program
+
+```cs
+using System;
+using System.Runtime.CompilerServices;
+
+using Microsoft.Extensions.DependencyInjection;
+
+namespace SpeedTest
+{
+    class Program
+    {
+        static void Main( string[] args )
+        {
+            RunTests( 100, _ => { }, _ => { } );
+            RunTests( 1000000, Console.Write, Console.WriteLine );
+        }
+
+        static void RunTests( int count, Action<string> log, Action<string> logLine )
+        {
+            System.Diagnostics.Stopwatch sw;
+            int totalCount = 0;
+
+            var serviceProvider = new ServiceCollection()
+                .AddTransient<ITransient, TransientEmptyClass>()
+                .AddScoped<IEmpty, EmptyClass>()
+                .BuildServiceProvider();
+
+            log( "Testing Direct Call..." );
+            totalCount = 0;
+            sw = System.Diagnostics.Stopwatch.StartNew();
+            for ( int i = 0; i < count; i++ )
+            {
+                totalCount += GetValue( i );
+            }
+            sw.Stop();
+            logLine( $" Total {sw.ElapsedMilliseconds}ms ({sw.Elapsed.TotalMilliseconds * 1000 / count:0.###}ns per call)" );
+
+            
+            log( "Testing Indirect Call..." );
+            Func<int, int> fn = GetValue;
+            totalCount = 0;
+            sw = System.Diagnostics.Stopwatch.StartNew();
+            for ( int i = 0; i < count; i++ )
+            {
+                totalCount += fn( i );
+            }
+            sw.Stop();
+            logLine( $" Total {sw.ElapsedMilliseconds}ms ({sw.Elapsed.TotalMilliseconds * 1000 / count:0.###}ns per call)" );
+
+
+            logLine( "" );
+
+
+            log( "Testing Direct Instantiation Call..." );
+            totalCount = 0;
+            sw = System.Diagnostics.Stopwatch.StartNew();
+            for ( int i = 0; i < count; i++ )
+            {
+                totalCount += new TestClass().GetValue( i );
+            }
+            sw.Stop();
+            logLine( $" Total {sw.ElapsedMilliseconds}ms ({sw.Elapsed.TotalMilliseconds * 1000 / count:0.###}ns per call)" );
+
+
+            log( "Testing Direct Scoped Instantiation Call..." );
+            totalCount = 0;
+            var directScopedEmpty = new EmptyClass();
+            sw = System.Diagnostics.Stopwatch.StartNew();
+            for ( int i = 0; i < count; i++ )
+            {
+                totalCount += new ScopedTestClass( directScopedEmpty ).GetValue( i );
+            }
+            sw.Stop();
+            logLine( $" Total {sw.ElapsedMilliseconds}ms ({sw.Elapsed.TotalMilliseconds * 1000 / count:0.###}ns per call)" );
+
+
+            log( "Testing Direct Transient Instantiation Call..." );
+            totalCount = 0;
+            sw = System.Diagnostics.Stopwatch.StartNew();
+            for ( int i = 0; i < count; i++ )
+            {
+                totalCount += new TransientTestClass( new TransientEmptyClass() ).GetValue( i );
+            }
+            sw.Stop();
+            logLine( $" Total {sw.ElapsedMilliseconds}ms ({sw.Elapsed.TotalMilliseconds * 1000 / count:0.###}ns per call)" );
+
+
+            logLine( "" );
+
+
+            log( "Testing Indirect Instantiation Call..." );
+            var indirectType = typeof( TestClass );
+            totalCount = 0;
+            sw = System.Diagnostics.Stopwatch.StartNew();
+            for ( int i = 0; i < count; i++ )
+            {
+                totalCount += ( ( ITest ) Activator.CreateInstance( indirectType ) ).GetValue( i );
+            }
+            sw.Stop();
+            logLine( $" Total {sw.ElapsedMilliseconds}ms ({sw.Elapsed.TotalMilliseconds * 1000 / count:0.###}ns per call)" );
+
+
+            log( "Testing Indirect Scoped Instantiation Call..." );
+            var indirectScopedType = typeof( ScopedTestClass );
+            totalCount = 0;
+            var indirectScopedEmpty = new EmptyClass();
+            sw = System.Diagnostics.Stopwatch.StartNew();
+            for ( int i = 0; i < count; i++ )
+            {
+                totalCount += ( ( ITest ) Activator.CreateInstance( indirectScopedType, indirectScopedEmpty ) ).GetValue( i );
+            }
+            sw.Stop();
+            logLine( $" Total {sw.ElapsedMilliseconds}ms ({sw.Elapsed.TotalMilliseconds * 1000 / count:0.###}ns per call)" );
+
+
+            log( "Testing Indirect Transient Instantiation Call..." );
+            var indirectTransientType = typeof( TransientTestClass );
+            totalCount = 0;
+            sw = System.Diagnostics.Stopwatch.StartNew();
+            for ( int i = 0; i < count; i++ )
+            {
+                totalCount += ( ( ITest ) Activator.CreateInstance( indirectTransientType, new TransientEmptyClass() ) ).GetValue( i );
+            }
+            sw.Stop();
+            logLine( $" Total {sw.ElapsedMilliseconds}ms ({sw.Elapsed.TotalMilliseconds * 1000 / count:0.###}ns per call)" );
+
+
+            logLine( "" );
+
+
+            log( "Testing Injection Instantiation Call..." );
+            totalCount = 0;
+            var injectionType = typeof( TestClass );
+            sw = System.Diagnostics.Stopwatch.StartNew();
+            for ( int i = 0; i < count; i++ )
+            {
+                totalCount += ( ( ITest ) ActivatorUtilities.CreateInstance( serviceProvider, injectionType ) ).GetValue( i );
+            }
+            sw.Stop();
+            logLine( $" Total {sw.ElapsedMilliseconds}ms ({sw.Elapsed.TotalMilliseconds * 1000 / count:0.###}ns per call)" );
+
+
+            log( "Testing Injection Scoped Instantiation Call..." );
+            totalCount = 0;
+            var injectionScopedType = typeof( ScopedTestClass );
+            using ( var scope = serviceProvider.CreateScope() )
+            {
+                sw = System.Diagnostics.Stopwatch.StartNew();
+                for ( int i = 0; i < count; i++ )
+                {
+                    totalCount += ( ( ITest ) ActivatorUtilities.CreateInstance( scope.ServiceProvider, injectionScopedType ) ).GetValue( i );
+                }
+                sw.Stop();
+            }
+            logLine( $" Total {sw.ElapsedMilliseconds}ms ({sw.Elapsed.TotalMilliseconds * 1000 / count:0.###}ns per call)" );
+
+
+            log( "Testing Injection Transient Instantiation Call..." );
+            totalCount = 0;
+            var injectionTransientType = typeof( TransientTestClass );
+            sw = System.Diagnostics.Stopwatch.StartNew();
+            for ( int i = 0; i < count; i++ )
+            {
+                totalCount += ( ( ITest ) ActivatorUtilities.CreateInstance( serviceProvider, injectionTransientType ) ).GetValue( i );
+            }
+            sw.Stop();
+            logLine( $" Total {sw.ElapsedMilliseconds}ms ({sw.Elapsed.TotalMilliseconds * 1000 / count:0.###}ns per call)" );
+        }
+
+        [MethodImpl( MethodImplOptions.NoInlining )]
+        public static int GetValue( int value )
+        {
+            return ( int ) Math.Pow( value, 5 );
+        }
+    }
+
+    public interface ITest
+    {
+        int GetValue( int value );
+    }
+
+    public class TestClass : ITest
+    {
+        [MethodImpl( MethodImplOptions.NoInlining )]
+        public TestClass()
+        {
+        }
+
+        [MethodImpl( MethodImplOptions.NoInlining )]
+        public int GetValue( int value )
+        {
+            return ( int ) Math.Pow( value, 5 );
+        }
+    }
+
+    public interface IEmpty
+    {
+    }
+
+    public class EmptyClass : IEmpty
+    {
+    }
+
+    public class ScopedTestClass : ITest
+    {
+        [MethodImpl( MethodImplOptions.NoInlining )]
+        public ScopedTestClass( IEmpty empty )
+        {
+        }
+
+        [MethodImpl( MethodImplOptions.NoInlining )]
+        public int GetValue( int value )
+        {
+            return ( int ) Math.Pow( value, 5 );
+        }
+    }
+
+    public interface ITransient
+    {
+    }
+
+    public class TransientEmptyClass : ITransient
+    {
+    }
+
+    public class TransientTestClass : ITest
+    {
+        [MethodImpl( MethodImplOptions.NoInlining )]
+        public TransientTestClass( ITransient empty )
+        {
+        }
+
+        [MethodImpl( MethodImplOptions.NoInlining )]
+        public int GetValue( int value )
+        {
+            return ( int ) Math.Pow( value, 5 );
+        }
+    }
+}
+```
