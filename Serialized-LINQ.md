@@ -67,6 +67,6 @@ The dynamic expressions for the first two loops were the same as the "hard coded
 | Func<Person, bool> | 1.6114ms | 0.00016114ms |
 | Hard Coded | 1.5253ms | 0.00015253ms |
 
-Basically, the `Func<Person, bool>` method if nearly as fast as having hard coded the comparison. This speaks volumes to just how fast LINQ expression are. The `DynamicInvoke` method, as you can see, is 11x slower. But even then, we are talking about such a small amount of time. It realistic terms, I would expect this comparison to be run on at most 50 items because I would expect to have some sort of pre-filtering going on (i.e. filter by all items that are related to `Person` first).
+Basically, the `Func<Person, bool>` method is nearly as fast as having hard coded the comparison. This speaks volumes to just how fast LINQ expression are. The `DynamicInvoke` method, as you can see, is 11x slower. But even then, we are talking about such a small amount of time. It realistic terms, I would expect this comparison to be run on at most 50 items because I would expect to have some sort of pre-filtering going on (i.e. filter by all items that are related to `Person` first).
 
 If we assume that we can do a pre-filter and then only run `DynamicInvoke` on 50 items, then we are talking about 0.089ms of time to filter those 50 items. And this lets us do a pretty advanced filtering, not limiting ourselves to a simple "if property X is Y, then match".
